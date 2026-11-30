@@ -532,8 +532,9 @@ function allEvents(){
     };
     push('first','first',e.first); if(e.exam) push('exam',e.exam.type,e.exam,r1bad); if(!r1bad) push('final','final',e.final);
   }
-  // 같은 날짜 안에서는 대학 이름순 → 반·번호(학번)순, 같은 학생·대학이면 일정 종류순
-  return out.sort((x,y)=> x.date<y.date?-1:x.date>y.date?1: (x.a.univ||'').localeCompare(y.a.univ||'','ko') || String(x.a.sid||'').localeCompare(String(y.a.sid||'')) || x.a.no-y.a.no || TYPES.findIndex(t=>t.k===x.type)-TYPES.findIndex(t=>t.k===y.type));
+  // 같은 날짜 안에서는 학번순 → 대학 이름순, 같은 학생·대학이면 일정 종류순(학번이 없는 학생은 맨 뒤)
+  const sidN = a => /^\d+$/.test(String(a.sid||'')) ? +a.sid : Number.MAX_SAFE_INTEGER;
+  return out.sort((x,y)=> x.date<y.date?-1:x.date>y.date?1: sidN(x.a)-sidN(y.a) || (x.a.no||0)-(y.a.no||0) || (x.a.name||'').localeCompare(y.a.name||'','ko') || (x.a.univ||'').localeCompare(y.a.univ||'','ko') || TYPES.findIndex(t=>t.k===x.type)-TYPES.findIndex(t=>t.k===y.type));
 }
 const isWon = a => { const f=(OV[a.id]||{}).fin; return f==='합격'||f==='추가합격'; };
 const isAdd = a => (OV[a.id]||{}).fin==='추가합격';
