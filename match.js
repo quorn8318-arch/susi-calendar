@@ -56,6 +56,15 @@ const EXTRA_FIRST = [
   // 우송대 입학처 공지 「2027학년도 수시모집 학생부종합전형 면접일정 안내」
   {u:'우송대', date:'2026-10-15', time:'10:00', t:'학생부 종합면접형·지역인재Ⅱ', note:'입학처 공지 확인'}
 ];
+// 일정 목록만으로는 가릴 수 없는 전형별 예외(모집요강으로 확인). 일정 목록 연도(Y)가 같을 때만 쓴다.
+// re: 평가단위명·전형명·모집단위를 이어 붙인 글자에서 찾는다. unless에 걸리면 적용하지 않는다.
+const RULES = [
+  // 중앙대 2027 수시모집요강 10·13쪽: 학생부종합(융합형인재)는 서류 100%, 의학부만 1단계·면접(12.6)
+  {Y:2026, u:'중앙대', re:/융합형/, unless:/의학|의예/, noStage:true, note:'융합형인재는 서류 100% 전형(의학부만 1단계·면접 있음, 중앙대 요강 10·13쪽)'},
+  // 서일대 2027 수시모집요강 8쪽: 간호학과 특별전형은 수능 성적 발표 뒤 12.17(목) 최종 발표
+  {Y:2026, u:'서일대', re:/특별.*간호|간호.*특별/, final:{date:'2026-12-17', raw:'12.17(목)'}, note:'간호학과 특별전형은 수능 성적 발표 후 12.17(목) 최종 발표(서일대 요강 8쪽)'}
+];
+const ruleOf = (u, x, Y) => RULES.find(r => r.Y===Y && r.u===u && r.re.test(`${x.unit} ${x.track} ${x.major}`) && !(r.unless && r.unless.test(`${x.unit} ${x.track} ${x.major}`)));
 // 시트 '일정목록': 날짜 요일 구분 대학 전형 시각 비고 / 시트 '전형일정': 전문대 수시 일정표
 function loadSchedule(wb){
   const names = wb.SheetNames;
@@ -390,6 +399,8 @@ function buildApps(wb, S){
       const J = S.jc[U.keys[0]]; const r = (/2차/.test(x.unit) && J['2']) ? J['2'] : (J['1']||J['2']);
       if(r){
         const ann = md(r.ann, S.Y);
+        const rule = ruleOf(U.keys[0], x, S.Y);
+        if(!a.final && rule && rule.final){ a.final = {...rule.final}; refNotes.push(rule.note); }
         if(!a.final && ann) a.final = {raw:r.ann, date:ann};
         const iv = r.iv.filter(Boolean).join('~'), pr = r.pr.filter(Boolean).join('~');
         refs[U.keys[0]] = {jc:{iv, pr, ann:r.ann||'', reg:r.reg||'', add:r.add||''}};
@@ -417,8 +428,11 @@ function buildApps(wb, S){
       }
       a.uk = bestKey;
       const E = S.byU[bestKey];
+      const rule = ruleOf(bestKey, x, S.Y);
+      if(rule){ refNotes.push(rule.note); if(rule.final && !a.final) a.final = {...rule.final}; }
+      const noStage = !!(rule && rule.noStage);
       refs[bestKey] = {ev: E.filter(e=>!SKIP_REF.test(e.kind)).map(e=>[e.date, wdOf(e.date), e.kind, e.t, e.time, e.note])};
-      if(!a.exam && !(/서류/.test(trackN) && cat!=='논술' && cat!=='실기')){   // 서류형은 면접이 없다
+      if(!a.exam && !noStage && !(/서류/.test(trackN) && cat!=='논술' && cat!=='실기')){   // 서류형은 면접이 없다
         const kinds = cat==='논술' ? ['논술'] : cat==='실기' ? ['실기','면접'] : ARTS.test(x.major+x.track) ? ['면접','실기'] : ['면접'];
         const p = pick(E, kinds, trackC, majorS, cat, field, .6, cat==='논술' || cat==='실기');
         if(p){ a.kind = p.e.kind; a.exam = slotFrom(p.e, p.unc); a._examEv = p.e; if(p.cands.length) a.cands.exam = p.cands; }
@@ -426,7 +440,7 @@ function buildApps(wb, S){
       // 엑셀에 전형 종류가 없을 때(예: '기회균등전형') 고른 면접 일정의 종류를 따른다
       let catF = cat;
       if(!catF && a._examEv){ for(const [k,re] of Object.entries(CAT_RE)) if(re.test(a._examEv.t)){ catF = k; break; } }
-      if(!a.first){
+      if(!a.first && !noStage){
         let p = pick(E, ['1단계합격'], trackC, majorS, catF, field, .6, false);
         // 면접이 정해졌으면, 면접 3주 안쪽의 같은 종류 1단계 발표는 조금 낮은 점수도 받아들인다
         if(!p && a.exam){
