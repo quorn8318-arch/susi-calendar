@@ -83,6 +83,7 @@ a.btn{display:inline-block;text-decoration:none;color:var(--accent);font-weight:
 
 /* calendar */
 .month{background:var(--surface);border:1px solid var(--line);border-radius:14px;margin-bottom:28px;overflow:hidden}
+.pasthead{margin:8px 0 14px;font-size:16px;font-weight:600;color:var(--muted);border-top:1px dashed var(--line);padding-top:18px}
 .month h2{margin:0;padding:16px 20px;font-size:21px;font-weight:700;border-bottom:1px solid var(--line)}
 .grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
 .wd{background:var(--sunk);text-align:center;padding:8px 0;font-size:13px;color:var(--muted);border-bottom:1px solid var(--line)}
@@ -648,7 +649,12 @@ function renderCal(){
   const evs = filteredEvents();
   const byDay = {}; evs.forEach(e=>(byDay[e.date] ||= []).push(e));
   let html='';
-  for(const [yy,mm] of monthsToShow()){
+  // 이번 달을 맨 위에: 이번 달·다음 달들 먼저, 지난 달들은 아래에(가까운 달부터)
+  const months = monthsToShow(), curM = TODAY.slice(0,7), ym = ([yy,mm]) => `${yy}-${pad(mm)}`;
+  const ahead = months.filter(x=>ym(x)>=curM), past = months.filter(x=>ym(x)<curM).reverse();
+  const order = ahead.length ? [...ahead, ...past] : months;
+  for(const [yy,mm] of order){
+    if(ahead.length && past.length && ym([yy,mm])===ym(past[0])) html += `<h2 class="pasthead">지난 달</h2>`;
     const startW = new Date(yy,mm-1,1).getDay(); const days = new Date(yy,mm,0).getDate();
     let cells = WD.map((w,i)=>`<div class="wd${i===0?' sun':i===6?' sat':''}">${w}</div>`).join('');
     for(let i=0;i<startW;i++) cells+='<div class="day pad"></div>';
