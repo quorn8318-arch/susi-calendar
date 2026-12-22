@@ -99,6 +99,15 @@ a.btn{display:inline-block;text-decoration:none;color:var(--accent);font-weight:
 .day.past .dnum{opacity:.55}
 .ev{display:block;width:100%;text-align:left;border:none;background:none;padding:1px 4px 1px 7px;border-left:3px solid var(--c);cursor:pointer;font-size:13.5px;line-height:1.35;border-radius:0 4px 4px 0;min-width:0}
 .ev:hover{background:var(--sunk)}
+:root{--c-jc:#4a7fd8;--jc-bg:rgba(47,110,230,.09)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--c-jc:#a9c6ff}}
+:root[data-theme="dark"]{--c-jc:#a9c6ff}
+.t-add.jc{--c:var(--c-jc)}
+.ev.jc:not(.won),.ev.jc:not(.won):hover{background:var(--jc-bg)}
+.ev.jc+.ev.jc{margin-top:2px}
+.dayitem.jc{border-left:4px solid var(--c);padding-left:10px}
+.jclg{display:inline-block;margin-left:14px;font-size:13px;font-weight:500;color:var(--muted);vertical-align:2px}
+.jclg i{display:inline-block;width:14px;height:14px;margin-right:5px;border-radius:3px;vertical-align:-2px;border-left:4px solid var(--c-jc);background:var(--jc-bg)}
 .ev .tg{color:var(--c);font-weight:700;margin-right:3px}
 .ev .who{font-weight:500}
 .ev .sub2{display:block;color:var(--muted);font-size:12.5px;overflow-wrap:anywhere}
@@ -585,20 +594,22 @@ function allEvents(){
       else out.push({a,key,type,date:s.date,time:s.time||'',unc:!cxl&&!!s.unc,cxl:!!cxl,s});
     };
     push('first','first',e.first); if(e.exam) push('exam',e.exam.type,e.exam,r1bad); if(!r1bad) push('final','final',e.final);
-    // 예비번호를 받은(불합격 + 예비번호) 지원만 추가합격 발표일을 넣는다
-    if(isWl(a)) addDates(a).forEach(s=>push('add','add',s));
+    // 예비번호를 받은 지원만 추가합격 발표일을 넣는다(합격한 뒤에도 예비번호와 함께 남긴다)
+    if(isWl(a) || (isAdd(a)&&e.o.wait)) addShown(a,e.o).forEach(s=>push('add','add',s));
   }
   // 같은 날짜 안에서는 대학 이름순 → 학번순, 같은 학생·대학이면 일정 종류순(학번이 없는 학생은 그 대학의 맨 뒤)
   const sidN = a => /^\d+$/.test(String(a.sid||'')) ? +a.sid : Number.MAX_SAFE_INTEGER;
   return out.sort((x,y)=> x.date<y.date?-1:x.date>y.date?1: (x.key==="add")-(y.key==="add") || (x.key==="add"&&y.key==="add"&&wlN(x.a)-wlN(y.a)) || (x.a.univ||'').localeCompare(y.a.univ||'','ko') || sidN(x.a)-sidN(y.a) || (x.a.no||0)-(y.a.no||0) || (x.a.name||'').localeCompare(y.a.name||'','ko') || TYPES.findIndex(t=>t.k===x.type)-TYPES.findIndex(t=>t.k===y.type));
 }
 const isWon = a => { const f=(OV[a.id]||{}).fin; return f==='합격'||f==='추가합격'; };
-const isAdd = a => (OV[a.id]||{}).fin==='추가합격';
+// 예비번호를 받았다가 최종합격으로 저장한 지원도 추가합격으로 본다
+const isAdd = a => { const o=OV[a.id]||{}; return o.fin==='추가합격' || (o.fin==='합격'&&!!o.wait); };
 const isWl = a => { const o=OV[a.id]||{}; return o.fin==='불합격'&&!!o.wait; };
 // 예비번호(숫자) — 없으면 맨 뒤
 const wlN = a => { const w=parseInt((OV[a.id]||{}).wait,10); return isNaN(w)?Number.MAX_SAFE_INTEGER:w; };
 // 달력에 추합 일정이 올라가는 지원(불합격+예비번호)과 이미 추가합격한 지원에 충원 차수 칸을 연다
-const addOpen = d => d.fin==='추가합격' || (d.fin==='불합격' && !!d.wait);
+const addOpen = d => d.fin==='추가합격' || (['불합격','합격'].includes(d.fin) && !!d.wait);
+const waitOpen = d => d.fin==='불합격' || d.fin==='추가합격' || (d.fin==='합격' && !!d.wait);
 // 차수 목록: 차수별 일정표가 있으면 그 차수, 없으면 1~12차
 const rndOpts = (a,cur) => { const t=ADD_YEAR===2026?ADD_TBL[addKey(a)]:null; const N=n=>Array.from({length:n},(_,i)=>(i+1)+'차'); let L=t?t.r.map(r=>r[0]):N(12);
   // '3차부터'처럼 끝이 열린 일정표는 그 뒤 차수도 고를 수 있게 한다
@@ -606,15 +617,16 @@ const rndOpts = (a,cur) => { const t=ADD_YEAR===2026?ADD_TBL[addKey(a)]:null; co
   if(cur&&!L.includes(cur)) L.push(cur); return L; };
 const rndTxt = o => o.rnd ? (/차|충원|최종|추가|통보/.test(o.rnd)?o.rnd:o.rnd+'차') : '';
 const wonCls = a => isWon(a)?' won'+(isAdd(a)?' addw':''):'';
-const evCls = ev => ev.key==='final' ? wonCls(ev.a) : (ev.key==='first' && (OV[ev.a.id]||{}).r1==='합격' ? ' r1w' : '');
+// 추합 일정 중 전문대(jc)만 색을 넣는다
+const evCls = ev => ev.key==='add' ? (ev.a.jc?' jc':'')+wonCls(ev.a) : ev.key==='final' ? wonCls(ev.a) : (ev.key==='first' && (OV[ev.a.id]||{}).r1==='합격' ? ' r1w' : '');
 const prRes = (ev,txt) => ev.key==='first'&&(OV[ev.a.id]||{}).r1==='합격' ? '<span class="gw gwa">'+txt+'</span>' : ev.key==='final'&&isWon(ev.a) ? '<span class="gw'+(isAdd(ev.a)?' gwb':'')+'">'+txt+'</span>' : ev.key==='final'&&isWl(ev.a) ? '<b class="gwl">'+txt+'</b>' : txt;
 function resFlags(a, key){
-  if(key==='add') return isWl(a) ? `<span class="flag add wl">예비 ${esc(OV[a.id].wait)}번</span>` : '';
   const o=OV[a.id]||{};
+  if(key==='add') return isWl(a) ? `<span class="flag add wl">예비 ${esc(o.wait)}번</span>` : isAdd(a) ? resFlags(a,'final') : '';
   if(key==='first' && o.r1) return o.r1==='합격'?'<span class="flag ok win">1차합</span>':'<span class="flag bad">1차불</span>';
   if(key==='final' && o.fin){
-    if(o.fin==='합격') return '<span class="flag ok win">합격</span>';
-    if(o.fin==='추가합격') return `<span class="flag add win">추합${o.rnd?' '+esc(rndTxt(o)):''}${o.wait?' · 예비 '+esc(o.wait)+'번':''}</span>`;
+    if(o.fin==='합격') return `<span class="flag ok win">합격${o.wait?' · <span style="white-space:nowrap">예비 '+esc(o.wait)+'번</span>':''}</span>`;
+    if(o.fin==='추가합격') return `<span class="flag add win">추합${o.rnd?' '+esc(rndTxt(o)):''}${o.wait?' · <span style="white-space:nowrap">예비 '+esc(o.wait)+'번</span>':''}</span>`;
     if(o.wait) return `<span class="flag add wl">예비 ${esc(o.wait)}번</span>`;
     return '<span class="flag bad">불합</span>';
   }
@@ -692,7 +704,7 @@ function renderCal(){
       cells += `<div class="${cls}"><button class="dnum" data-day="${key}" aria-label="${mm}월 ${d}일 상세">${d}<span class="dl">${mm}월 (${WD[w]})${key===TODAY?' · 오늘':''}</span></button>${list.map(evChip).join('')}</div>`;
     }
     const rest=(7-(startW+days)%7)%7; for(let i=0;i<rest;i++) cells+='<div class="day pad"></div>';
-    html += `<div class="month"><h2>${yy}년 ${mm}월</h2><div class="grid">${cells}</div></div>`;
+    html += `<div class="month"><h2>${yy}년 ${mm}월${evs.some(x=>x.key==='add'&&x.a.jc&&x.date.startsWith(ym([yy,mm])))?'<span class="jclg"><i></i>추합 전문대</span>':''}</h2><div class="grid">${cells}</div></div>`;
   }
   if(!evs.length) html = `<div class="month"><p class="empty-note">조건에 맞는 일정이 없습니다. 위의 구분 단추나 학생 선택을 바꿔 보세요.</p></div>` + html;
   document.getElementById('cal').innerHTML = html;
@@ -718,8 +730,8 @@ function buildPrintHtml(){
   const COL={first:'#6d4fd8','면접':'#e2611c','논술':'#11806f','실기':'#c42b5b',final:'#2a62c4',add:'#5f7a00'};
   const stuName = state.stu ? (students.find(s=>s.sid===state.stu)||{}).name : '';
   const typesTxt = TYPES.filter(t=>state.types.has(t.k)).map(t=>t.label).join(' · ');
-  const legend = TYPES.map(t=>`<span><i style="background:${COL[t.k]}"></i>${t.label}</span>`).join('');
-  const resTxt = ev => { const o=OV[ev.a.id]||{}; if(ev.key==='add') return ` [예비${o.wait}번]`; if(ev.key==='final'&&o.fin) return ` [${o.fin==='추가합격'?'추합'+(o.rnd?' '+rndTxt(o):'')+(o.wait?' 예비'+o.wait+'번':''):(o.fin==='불합격'&&o.wait?'예비'+o.wait+'번':o.fin)}]`; if(ev.key==='first'&&o.r1) return ` [1차${o.r1==='합격'?'합':'불'}]`; return ''; };
+  const legend = TYPES.map(t=>`<span><i style="background:${COL[t.k]}"></i>${t.label}</span>`).join('')+(evs.some(x=>x.key==='add'&&x.a.jc)?'<span><i style="background:#4a7fd8"></i>추합 전문대</span>':'');
+  const resTxt = ev => { const o=OV[ev.a.id]||{}; if(ev.key==='add') return ` [${isAdd(ev.a)?'합격 ':''}예비${o.wait}번]`; if(ev.key==='final'&&o.fin) return ` [${o.fin==='추가합격'?'추합'+(o.rnd?' '+rndTxt(o):'')+(o.wait?' 예비'+o.wait+'번':''):(o.fin==='불합격'&&o.wait?'예비'+o.wait+'번':o.fin+(o.wait?' 예비'+o.wait+'번':''))}]`; if(ev.key==='first'&&o.r1) return ` [1차${o.r1==='합격'?'합':'불'}]`; return ''; };
   let body='';
   for(const [yy,mm] of monthsToShow()){
     const sw=new Date(yy,mm-1,1).getDay(), days=new Date(yy,mm,0).getDate();
@@ -728,10 +740,11 @@ function buildPrintHtml(){
       const key=`${yy}-${pad(mm)}-${pad(d)}`, w=(sw+d-1)%7;
       const dayEv=byDay[key]||[]; const grp={}; dayEv.forEach(ev=>(grp[ev.type] ||= []).push(ev));
       const list=Object.entries(grp).map(([ty,arr])=> arr.length>4
-        ? `<div class="e g" style="border-color:${COL[ty]}"><b style="color:${COL[ty]}">${TMAP[ty].tag} ${arr.length}건</b> ${arr.map(ev=>ev.cxl?`<s>${esc(ev.a.name+' '+shortU(ev.a.univ))}</s>`:prRes(ev,esc(ev.a.name+' '+shortU(ev.a.univ)+resTxt(ev)))+(ev.unc?' <u>미정</u>':'')).join(' · ')}</div>`
+        ? `<div class="e g" style="border-color:${COL[ty]}"><b style="color:${COL[ty]}">${TMAP[ty].tag} ${arr.length}건</b> ${arr.map(ev=>ev.cxl?`<s>${esc(ev.a.name+' '+shortU(ev.a.univ))}</s>`:ev.key==='add'?`<span class="${ev.a.jc?'jc':''}">${esc(ev.a.name+' '+shortU(ev.a.univ)+resTxt(ev))}</span>`:prRes(ev,esc(ev.a.name+' '+shortU(ev.a.univ)+resTxt(ev)))+(ev.unc?' <u>미정</u>':'')).join(' · ')}</div>`
         : arr.map(ev=>{const a=ev.a,t=TMAP[ev.type];
         if(ev.cxl) return `<div class="e" style="border-color:#bbb;color:#999"><s><b>${t.tag}</b> ${esc(a.name)} ${esc(shortU(a.univ))}</s> [1차불합]<br><small><s>${esc(a.major||'')}</s></small></div>`;
-        return `<div class="e${evCls(ev)}" style="border-color:${COL[ev.type]}"><b style="color:${COL[ev.type]}">${t.tag}</b> ${esc(a.name)} ${esc(shortU(a.univ))}${ev.unc?' <u>미정</u>':''}${prRes(ev,esc(resTxt(ev)))}<br><small>${esc(a.major||'')}${ev.time?' · '+esc(ev.time):''}${a.track?' · '+esc(a.track):''}</small></div>`;}).join('')).join('');
+        const col=ev.key==='add'&&a.jc?'#4a7fd8':COL[ev.type];
+        return `<div class="e${evCls(ev)}" style="border-color:${col}"><b style="color:${col}">${t.tag}</b> ${esc(a.name)} ${esc(shortU(a.univ))}${ev.unc?' <u>미정</u>':''}${prRes(ev,esc(resTxt(ev)))}<br><small>${esc(a.major||'')}${ev.time?' · '+esc(ev.time):''}${a.track?' · '+esc(a.track):''}</small></div>`;}).join('')).join('');
       cells.push(`<td class="${w===0?'sun':w===6?'sat':''}${key===TODAY?' today':''}"><div class="n">${d}</div>${list}</td>`);
     }
     while(cells.length%7) cells.push('<td class="pad"></td>');
@@ -754,6 +767,7 @@ td.pad{background:#f3f2ee}td.today{background:#fff6d6}
 .sun,.sun .n{color:#d0473a}.sat,.sat .n{color:#3b6fc4}
 .n{font-weight:700;font-size:9pt;margin-bottom:1px}
 .e{border-left:2.5px solid;padding-left:3px;margin-bottom:2px;color:#1d1c1a;break-inside:avoid}
+.e.jc{background:#edf3fd}span.jc{color:#2f62b8}
 .e.won{background:#fff176}
 .e.won.addw{background:#bfe3ff}
 .gw{background:#fff176;font-weight:700}.gw.gwa{background:#aeefd3}.gw.gwb{background:#bfe3ff}
@@ -862,7 +876,7 @@ function renderAppDlg(){
     <div class="sec"><h4>결과</h4>
       ${hasFirst?`<div class="resrow"><span class="rl">1단계</span>${seg('r1',[['합격','1차 합격','ok'],['불합격','1차 불합격','bad'],['','미정','none']])}</div>`:''}
       <div class="resrow"><span class="rl">최종</span>${seg('fin',[['합격','최종합격','ok'],['불합격','불합격','bad'],['','미정','none']])}
-        <span class="waitbox" ${d.fin==='불합격'||d.fin==='추가합격'?'':'hidden'}><label for="waitNo">예비번호</label><input type="number" id="waitNo" min="1" inputmode="numeric" value="${esc(d.wait||'')}" placeholder="예: 12">${d.fin==='불합격'||d.fin==='추가합격'?`<span id="rndBox" class="rndbox" ${addOpen(d)?'':'hidden'}><label for="rndSel">충원합격</label><select id="rndSel"><option value="">아직 없음</option>${rndOpts(a,d.rnd).map(r=>`<option${r===d.rnd?' selected':''}>${esc(r)}</option>`).join('')}</select></span>`:''}</span></div>
+        <span class="waitbox" ${waitOpen(d)?'':'hidden'}><label for="waitNo">예비번호</label><input type="number" id="waitNo" min="1" inputmode="numeric" value="${esc(d.wait||'')}" placeholder="예: 12">${waitOpen(d)?`<span id="rndBox" class="rndbox" ${addOpen(d)?'':'hidden'}><label for="rndSel">충원합격</label><select id="rndSel"><option value="">아직 없음</option>${rndOpts(a,d.rnd).map(r=>`<option${r===d.rnd?' selected':''}>${esc(r)}</option>`).join('')}</select></span>`:''}</span></div>
       <label for="memo" style="display:block;font-size:13px;color:var(--muted);margin:6px 0 4px">비고</label>
       <textarea id="memo" placeholder="등록 여부, 면접 시간, 고사장 등">${esc(d.memo||'')}</textarea>
     </div>
@@ -875,7 +889,7 @@ const appDlg=document.getElementById('appDlg');
 appDlg.addEventListener('click',e=>{
   if(e.target===appDlg || e.target.closest('[data-close]')) return appDlg.close();
   const set=e.target.closest('[data-set]');
-  if(set){ syncInputs(); draft[set.dataset.set]=set.dataset.v; if(set.dataset.set==='fin') delete draft.rnd; if(set.dataset.set==='fin' && !['추가합격','불합격'].includes(set.dataset.v)) delete draft.wait; renderAppDlg(); return; }
+  if(set){ syncInputs(); if(set.dataset.set==='fin'&&set.dataset.v==='합격'&&draft.fin==='추가합격') return; draft[set.dataset.set]=set.dataset.v; if(set.dataset.set==='fin') delete draft.rnd; renderAppDlg(); return; }
   const c=e.target.closest('[data-confirm]');
   if(c){ syncInputs(); const k=c.dataset.confirm; draft[k]={...(draft[k]||{}),conf:true}; renderAppDlg(); return; }
   const cd=e.target.closest('[data-cand]');
@@ -907,15 +921,15 @@ function syncInputs(){
   const ts=q('[data-k="exam-type"]');
   if(ts){ const v=ts.value; if(v!==(a.kind||'none')) draft.exam={...(draft.exam||{}),type:v}; else if(draft.exam){ delete draft.exam.type; } }
   for(const k of ['first','exam','final']) if(draft[k] && !Object.keys(draft[k]).length) delete draft[k];
-  const w=q('#waitNo'); if(w && (draft.fin==='추가합격'||draft.fin==='불합격')) { if(w.value) draft.wait=w.value; else delete draft.wait; }
+  const w=q('#waitNo'); if(w && waitOpen(draft)) { if(w.value) draft.wait=w.value; else delete draft.wait; }
   // 충원 차수를 고르면 추가합격, 비우면 다시 불합격(예비)으로
-  const rs=q('#rndSel'); if(rs && (draft.fin==='추가합격'||draft.fin==='불합격')) { if(rs.value){ draft.rnd=rs.value; draft.fin='추가합격'; } else { delete draft.rnd; if(draft.fin==='추가합격') draft.fin='불합격'; } }
+  const rs=q('#rndSel'); if(rs && waitOpen(draft)) { if(rs.value){ draft.rnd=rs.value; draft.fin='추가합격'; } else { delete draft.rnd; if(draft.fin==='추가합격') draft.fin='불합격'; } }
   if(draft.fin!=='추가합격') delete draft.rnd;
   const m=q('#memo'); if(m){ if(m.value.trim()) draft.memo=m.value; else delete draft.memo; }
   if(!draft.r1) delete draft.r1; if(!draft.fin) delete draft.fin;
 }
 function saveApp(){
-  const a=APPview; const o=JSON.parse(JSON.stringify(draft)); delete o.at;
+  const a=APPview; const o=JSON.parse(JSON.stringify(draft)); delete o.at; if(!o.fin) delete o.wait;
   const empty = !Object.keys(o).length;
   if(!empty) o.at=new Date().toISOString();
   if(empty) delete OV[a.id]; else OV[a.id]=o;
@@ -930,7 +944,7 @@ function rowVals(a){
   const e=eff(a), o=OV[a.id]||{};
   const ds = s => !s ? '' : (s.set ? s.date.replace(/-/g,'.')+'.' + (s.time?' '+s.time:'') : s.date.replace(/-/g,'.')+'.' + (s.end?'~'+s.end.slice(5).replace('-','.')+'.':'') + (s.time?' '+s.time:''));
   return { sid:a.sid, name:a.name, univ:a.univ, track:a.track, major:a.major, eno:a.eno,
-    r1:o.r1||'', fin:o.fin||'', wait:(o.fin==='추가합격'||o.fin==='불합격')?(o.wait||'')+(o.fin==='추가합격'&&o.rnd?' ('+rndTxt(o)+')':''):'', memo:o.memo||'',
+    r1:o.r1||'', fin:o.fin||'', wait:o.fin?(o.wait||'')+(o.fin==='추가합격'&&o.rnd?' ('+rndTxt(o)+')':''):'', memo:o.memo||'',
     kind:e.exam?e.exam.type:'', exam:ds(e.exam), first:ds(e.first), final:ds(e.final), csat:a.csat||'',
     _unc:{exam:!!(e.exam&&e.exam.unc), first:!!(e.first&&e.first.unc), final:!!(e.final&&e.final.unc)} };
 }
@@ -1071,7 +1085,7 @@ function renderLook(){
   const body=rows.map(a=>{const o=OV[a.id]||{}, e=eff(a);
     const r1=o.r1 ? `<td class="res ${rc(o.r1)}">${esc(o.r1)}</td>` : `<td class="res lkmuted">${e.first?'대기':'—'}</td>`;
     const fin=o.fin ? `<td class="res ${rc(o.fin)}">${esc(o.fin)}</td>` : `<td class="res lkmuted">${o.r1==='불합격'?'—':'대기'}</td>`;
-    const wl=(o.fin==='추가합격'||o.fin==='불합격')&&(o.wait||o.rnd) ? `<td class="num${o.fin==='불합격'?' wlc':''}">${esc(o.wait||'')}${o.fin==='추가합격'&&o.rnd?' <small>('+esc(rndTxt(o))+')</small>':''}</td>` : '<td class="num"></td>';
+    const wl=o.fin&&(o.wait||o.rnd) ? `<td class="num${o.fin==='불합격'?' wlc':''}">${esc(o.wait||'')}${o.fin==='추가합격'&&o.rnd?' <small>('+esc(rndTxt(o))+')</small>':''}</td>` : '<td class="num"></td>';
     const ds=s=>s?s.date.slice(5).replace('-','.')+(s.time?' '+s.time:''):'';
     const cls=(wonCls(a)||(o.r1==='합격'?' r1row':'')).trim();
     return `<tr data-id="${a.id}" class="${cls}"><td class="num">${banOf(a)||''}</td><td class="num">${numOf(a)||''}</td><td><b>${esc(a.name)}</b></td><td>${esc(a.univ)}</td><td class="tw">${esc(a.major||'')}</td><td class="tw">${esc(a.track||'')}</td>${r1}${fin}${wl}<td class="num">${ds(e.first)}</td><td class="num">${ds(e.final)}</td><td class="tw">${esc(o.memo||'')}</td></tr>`;}).join('');
@@ -1592,6 +1606,17 @@ function addDates(a){
   if(s) out.push({date:s.date, time:`발표 시작${s.t?' '+s.t:''}${e?` (~${+e.date.slice(5,7)}/${+e.date.slice(8)})`:''}`});
   if(e) out.push({date:e.date, time:`발표 마감${e.t?' '+e.t+(/\d$/.test(e.t)?'까지':''):''}`});
   return out;
+}
+// 충원 차수까지 저장된 합격은 그 차수의 발표일까지만 달력에 남긴다(차수를 모르면 모두 남긴다)
+function addShown(a,o){
+  const all=addDates(a); if(o.fin!=='추가합격' || !o.rnd) return all;
+  const num=t=>{ const m=String(t).match(/^(?:추가)?(\d+)/); return m?+m[1]:null; }, n=num(o.rnd);
+  const t=ADD_YEAR===2026 ? ADD_TBL[addKey(a)] : null, row=t && t.r.find(r=>r[0]===o.rnd);
+  let out;
+  if(row) out=all.filter(s=>s.date<='2026-'+row[1] && !(n!=null && num(s.time)>n));
+  else if(ADD_YEAR===2026 && ADD_ROUNDS[addKey(a)]){ let k=-1; all.forEach((s,i)=>{ const x=num(s.time); if(x!=null && n!=null && x<=n) k=i; }); out=all.slice(0,k+1); }
+  else out=all.slice(0,1);
+  return out.length?out:all.slice(0,1);
 }
 const ad = { ban:'', stu:'', kind:'', who:'wl', q:'' }, adOpen = new Set();
 (function initAdd(){
