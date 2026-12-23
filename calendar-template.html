@@ -912,7 +912,7 @@ const appDlg=document.getElementById('appDlg');
 appDlg.addEventListener('click',e=>{
   if(e.target===appDlg || e.target.closest('[data-close]')) return appDlg.close();
   const set=e.target.closest('[data-set]');
-  if(set){ syncInputs(); if(set.dataset.set==='fin'&&set.dataset.v==='합격'&&draft.fin==='추가합격') return; draft[set.dataset.set]=set.dataset.v; if(set.dataset.set==='fin') delete draft.rnd; renderAppDlg(); return; }
+  if(set){ syncInputs(); if(set.dataset.set==='fin'&&set.dataset.v==='합격'&&draft.fin==='추가합격') return; const r1was=draft.r1; draft[set.dataset.set]=set.dataset.v; if(set.dataset.set==='r1') r1Fin(r1was); if(set.dataset.set==='fin') delete draft.rnd; renderAppDlg(); return; }
   const c=e.target.closest('[data-confirm]');
   if(c){ syncInputs(); const k=c.dataset.confirm; draft[k]={...(draft[k]||{}),conf:true}; renderAppDlg(); return; }
   const cd=e.target.closest('[data-cand]');
@@ -951,8 +951,15 @@ function syncInputs(){
   const m=q('#memo'); if(m){ if(m.value.trim()) draft.memo=m.value; else delete draft.memo; }
   if(!draft.r1) delete draft.r1; if(!draft.fin) delete draft.fin;
 }
+// 1차 불합격을 누르면 최종도 불합격으로, 1차 불합격을 풀면 자동으로 넣은 최종 불합격도 푼다
+function r1Fin(was){
+  if(draft.r1==='불합격'){ draft.fin='불합격'; delete draft.rnd; delete draft.wait; }
+  else if(was==='불합격' && draft.fin==='불합격' && !draft.wait) delete draft.fin;
+}
+// 1차 불합격인데 최종 칸이 빈 지원(예전에 저장한 것 포함)은 최종도 불합격으로 본다
+function fillR1Bad(){ Object.values(OV).forEach(o=>{ if(o && o.r1==='불합격' && !o.fin) o.fin='불합격'; }); }
 function saveApp(){
-  const a=APPview; const o=JSON.parse(JSON.stringify(draft)); delete o.at; if(!o.fin) delete o.wait;
+  const a=APPview; const o=JSON.parse(JSON.stringify(draft)); delete o.at; if(o.r1==='불합격' && !o.fin) o.fin='불합격'; if(!o.fin) delete o.wait;
   const empty = !Object.keys(o).length;
   if(!empty) o.at=new Date().toISOString();
   if(empty) delete OV[a.id]; else OV[a.id]=o;
@@ -1722,7 +1729,7 @@ if(window.ResizeObserver) new ResizeObserver(fitRt).observe(document.getElementB
 document.getElementById('addTable').addEventListener('click',e=>{ const r=e.target.closest('[data-rt]'); if(r){ const k=r.dataset.rt; adOpen.has(k)?adOpen.delete(k):adOpen.add(k); renderAdd(); return; }
   const b=e.target.closest('[data-id]'); if(b) openApp(b.dataset.id); });
 
-function renderAll(){ renderCal(); renderRes(); renderStu(); renderLook(); renderAdd(); }
+function renderAll(){ fillR1Bad(); renderCal(); renderRes(); renderStu(); renderLook(); renderAdd(); }
 
 /* ---------- 배경색 ---------- */
 function setBg(k){
