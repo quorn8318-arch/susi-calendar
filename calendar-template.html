@@ -190,6 +190,30 @@ table.bantbl th,table.bantbl td{padding:8px 11px;text-align:left;vertical-align:
 .bantbl td.stu{white-space:nowrap}
 .bantbl tr.won .sm{color:var(--hl-fg)}
 @media (max-width:760px){.bantbl .reg{display:none}.bantbl .mreg{display:block}table.bantbl,.bantbl tbody{display:block}.bantbl thead{display:none}.bantbl tbody tr{display:grid;grid-template-columns:2fr 3fr;border-bottom:1px solid var(--line)}table.bantbl td{padding:5px 10px;font-size:13.5px;border:none}.bantbl tr.newstu td{border-top:none}.bantbl tr:not(.newstu) td.stu{color:var(--muted)}.banbar button{min-width:0;padding:6px 9px;flex:1 0 21%}}
+.daybar[hidden]{display:none}
+.daybar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.daybar button{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 9px;cursor:pointer;text-align:center;line-height:1.35;min-width:78px}
+.daybar button b{display:block;font-size:15px;white-space:nowrap}
+.daybar button span{font-size:12.5px;color:var(--muted);white-space:nowrap}
+.daybar button.past{opacity:.6}
+.daybar button.today{border-color:var(--today-line);background:var(--today)}
+.daybar button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--surface);opacity:1}
+.daybar button[aria-pressed="true"] span{color:var(--surface)}
+.dayhead{margin:22px 0 8px;font-size:17px;font-weight:700}
+.dayhead small{font-size:13px;font-weight:500;color:var(--muted);margin-left:8px}
+table.daytbl{width:100%;min-width:0;border-collapse:collapse}
+table.daytbl th,table.daytbl td{padding:8px 11px;text-align:left;vertical-align:middle;white-space:normal;word-break:keep-all;height:auto;min-width:0;line-height:1.4}
+.daytbl .sm{display:block;color:var(--muted);font-size:12.5px;font-weight:400}
+.daytbl a.sm{color:var(--accent)}
+.daytbl .mreg{display:none}
+.daytbl .flag{margin-left:0}
+.daytbl tbody tr{cursor:pointer}
+@media (max-width:760px){.daytbl .reg{display:none}.daytbl .mreg{display:block}table.daytbl,.daytbl tbody{display:block}.daytbl thead{display:none}.daytbl tbody tr{display:grid;grid-template-columns:2fr 3fr;border-bottom:1px solid var(--line)}table.daytbl td{padding:5px 10px;font-size:13.5px;border:none}.daybar button{min-width:0;padding:6px 9px;flex:1 0 21%}}
+.daytbl tr.tmrow{cursor:default}
+.daytbl tr.tmrow>td{background:var(--sunk);padding-top:6px;padding-bottom:6px}
+.daytbl tr.tmrow b{font-size:15.5px}
+.daytbl tr.tmrow span{color:var(--muted);font-size:12.5px;margin-left:4px}
+@media (max-width:760px){.daytbl tbody tr.tmrow{display:block}.daytbl tr.tmrow>td{display:block}}
 table.addtable{min-width:1300px}
 .addtable tbody tr{cursor:default}
 .addtable td.addp{font-weight:700;white-space:normal;min-width:150px}
@@ -362,7 +386,7 @@ textarea{width:100%;min-height:56px;resize:vertical}
 
   <section id="pane-add" hidden>
     <div class="toolbar">
-      <div class="seg addmode" id="addMode" role="group" aria-label="보는 방식"><button data-m="univ">대학별</button><button data-m="ban">반별</button></div>
+      <div class="seg addmode" id="addMode" role="group" aria-label="보는 방식"><button data-m="univ">대학별</button><button data-m="ban">반별</button><button data-m="time">시간별</button></div>
       <label class="sel">반 <select id="addBan"></select></label>
       <label class="sel">학생 <select id="addStu"></select></label>
       <label class="sel">구분 <select id="addKind"><option value="">전체</option><option value="U">4년제</option><option value="J">전문대</option></select></label>
@@ -375,8 +399,10 @@ textarea{width:100%;min-height:56px;resize:vertical}
       일정이 바뀔 수 있으니 입학처 공지를 꼭 확인하세요.</span>
     </div>
     <div class="banbar" id="addBans" hidden></div>
+    <div class="daybar" id="addDays" hidden></div>
     <div class="sumrow" id="addSum"></div>
     <div id="addBanList" hidden></div>
+    <div id="addDayList" hidden></div>
     <div class="tablebox"><table id="addTable" class="addtable"></table></div>
   </section>
   <section id="pane-look" hidden>
@@ -1650,12 +1676,12 @@ function addShown(a,o){
   else out=all.slice(0,1);
   return out.length?out:all.slice(0,1);
 }
-const ad = { ban:'', stu:'', kind:'', who:'wl', q:'', mode:'univ' }, adOpen = new Set();
-try{ if(localStorage.getItem(STORE_KEY+'.addMode')==='ban') ad.mode='ban'; }catch(e){}
+const ad = { ban:'', stu:'', kind:'', who:'wl', q:'', mode:'univ', day:null }, adOpen = new Set();
+try{ const m=localStorage.getItem(STORE_KEY+'.addMode'); if(m==='ban'||m==='time') ad.mode=m; }catch(e){}
 (function initAdd(){
   const bans=[...new Set(APPS.map(banOf).filter(Boolean))].sort((x,y)=>x-y);
   document.getElementById('addBan').innerHTML = '<option value="">전체</option>'+bans.map(b=>`<option value="${b}">${b}반</option>`).join('');
-  if(bans.length<2){ document.getElementById('addBan').closest('label').hidden=true; document.getElementById('addMode').hidden=true; ad.mode='univ'; } // 한 반만 있으면 반별 조회는 필요 없다
+  if(bans.length<2){ document.getElementById('addBan').closest('label').hidden=true; document.querySelector('#addMode [data-m="ban"]').hidden=true; if(ad.mode==='ban') ad.mode='univ'; } // 한 반만 있으면 반별 조회는 필요 없다
   if(ADD_YEAR!==2026) document.getElementById('addNote').innerHTML = `<b>${ADD_YEAR+1}학년도 수시 추가합격(미등록 충원) 발표 기간</b>입니다. <span class="muted">4년제 자료는 2027학년도 것만 있어 표시하지 않습니다. 전문대는 올린 일정 목록의 충원 기간을 보여 줍니다.</span>`;
 })();
 // 반별 조회: 반을 고르면 학생(번호순)마다 예비번호 받은 대학과 다음 발표일을 보여 준다
@@ -1684,16 +1710,52 @@ function renderAddBan(){
       return l.length?`<h3 class="banhead">${b?b+'반':'반 미기재'}<small>${stuN(l)}명 · ${l.length}건</small></h3><div class="tablebox" style="max-height:none"><table class="bantbl">${head}<tbody>${l.map(row).join('')}</tbody></table></div>`:''; }).join('')
     || `<p class="empty-note">${ad.who==='wl'?'조건에 맞는 예비번호 받은 지원이 없습니다. 결과에서 불합격과 예비번호를 저장하면 여기에 나옵니다.':'조건에 맞는 지원이 없습니다.'}</p>`;
 }
+// 발표 시각(분). 여러 번이면 첫 시각, 시각이 없으면 null
+const tmOf = s => { const m=String(s||'').match(/(\d{1,2}):(\d{2})/); return m?+m[1]*60+ +m[2]:null; };
+const tmLab = v => v==null?'시각 안내 없음':pad(Math.floor(v/60))+':'+pad(v%60);
+const tmCmp = (x,y)=>{ const a=tmOf(x.time), b=tmOf(y.time); return (a==null?9999:a)-(b==null?9999:b); };
+// 시각이 바뀔 때마다 시각 줄을 끼워 넣는다
+const tmRows = (l,row)=>l.map((e,k)=>{ const v=tmOf(e.time); return (!k||tmOf(l[k-1].time)!==v?`<tr class="tmrow"><td colspan="5"><b>${tmLab(v)}</b> <span>${l.filter(x=>tmOf(x.time)===v).length}건${v==null?' · 입학처 확인':''}</span></td></tr>`:'')+row(e); }).join('');
+// 시간별 조회: 날짜를 고르면 발표 시각이 빠른 것부터 보여 준다(합격이 저장된 지원은 뺀다)
+function renderAddTime(){
+  const q=ad.q.trim(), base=[];
+  APPS.forEach(a=>{ if(isWon(a) || (ad.who==='wl' && !isWl(a))) return; addDates(a).forEach(s=>base.push({a,date:s.date,time:s.time||''})); });
+  const noOf=a=>(banOf(a)||99)*1000+(numOf(a)||999);
+  base.sort((x,y)=> x.date<y.date?-1:x.date>y.date?1:tmCmp(x,y)||(x.a.uk||x.a.univ||'').localeCompare(y.a.uk||y.a.univ||'','ko')||wlN(x.a)-wlN(y.a)||noOf(x.a)-noOf(y.a));
+  const list=base.filter(({a})=>!(ad.ban && banOf(a)!==+ad.ban) && !(ad.stu && a.sk!==ad.stu) && !(ad.kind && (ad.kind==='J')!==!!a.jc) && !(q && !(a.univ||'').includes(q) && !(a.uk||'').includes(q) && !(a.name||'').includes(q)));
+  const days=[...new Set(base.map(e=>e.date))];
+  if(ad.day===null || (ad.day && !days.includes(ad.day))) ad.day = days.find(d=>d>=TODAY) || days[days.length-1] || '';
+  const cnt=d=>list.filter(e=>!d||e.date===d).length;
+  document.getElementById('addDays').innerHTML = days.map(d=>`<button data-d="${d}" class="${d<TODAY?'past':d===TODAY?'today':''}" aria-pressed="${ad.day===d}"><b>${fmtD(d)}</b><span>${d===TODAY?'오늘 · ':''}${cnt(d)}건</span></button>`).join('')
+    + (days.length?`<button data-d="" aria-pressed="${ad.day===''}"><b>전체</b><span>${cnt('')}건</span></button>`:'');
+  const show=list.filter(e=>!ad.day||e.date===ad.day), uniq=f=>new Set(show.map(f)).size;
+  document.getElementById('addSum').innerHTML = [[uniq(e=>e.a.sk),'학생'],[uniq(e=>e.a.id),'지원'],[uniq(e=>e.a.uk||e.a.univ),'대학']]
+    .map(([c,l])=>`<div class="stat"><b>${c}</b><span>${l}</span></div>`).join('');
+  const row=e=>{ const a=e.a, i=addInfo(a), t=ADD_YEAR===2026?ADD_TBL[addKey(a)]:null, rr=t?t.r.filter(r=>'2026-'+r[1]===e.date):[];
+    const how=[...new Set(rr.map(r=>r[3]))].filter(m=>m && !e.time.includes(m)).join(' · ');
+    const reg=rr.length?rr.map(r=>`${rr.length>1?esc(r[0])+' ':''}${esc(r[4])}`).join('<br>'):i?esc(i.r):'';
+    return `<tr data-id="${esc(a.id)}"><td><b>${esc(a.uk||a.univ||'대학 미기재')}</b>${ipsiUrl(a)?`<a class="sm" href="${esc(ipsiUrl(a))}" target="_blank" rel="noopener noreferrer">입학처 ↗</a>`:''}</td>
+      <td>${banOf(a)?banOf(a)+'반 ':''}${numOf(a)?numOf(a)+'번 ':''}<b>${esc(a.name)}</b><span class="sm">${esc(a.major||'')}</span></td><td>${resFlags(a,'final')||'<span class="sm">결과 미입력</span>'}</td>
+      <td><b>${esc(e.time)}</b>${how?`<span class="sm">${esc(how)}</span>`:''}${reg?`<span class="sm mreg">등록 ${reg}</span>`:''}</td><td class="reg">${reg}</td></tr>`; };
+  const head='<thead><tr><th>대학</th><th>학생 · 모집단위</th><th>예비 · 결과</th><th>차수 · 발표 시각</th><th class="reg">등록 마감</th></tr></thead>';
+  document.getElementById('addDayList').innerHTML = [...new Set(show.map(e=>e.date))].map(d=>{ const l=show.filter(e=>e.date===d);
+      return `<h3 class="dayhead">${fmtD(d)}${d===TODAY?' 오늘':''}<small>추가합격 발표 ${l.length}건</small></h3><div class="tablebox" style="max-height:none"><table class="daytbl">${head}<tbody>${tmRows(l,row)}</tbody></table></div>`; }).join('')
+    || `<p class="empty-note">${base.length?'이 날짜에는 조건에 맞는 추가합격 발표가 없습니다.':'예비번호를 받은 지원이 없습니다. 결과에서 불합격과 예비번호를 저장하면 여기에 나옵니다.'}</p>`;
+}
+document.getElementById('addDays').addEventListener('click',e=>{ const b=e.target.closest('[data-d]'); if(b){ ad.day=b.dataset.d; renderAdd(); } });
+document.getElementById('addDayList').addEventListener('click',e=>{ if(e.target.closest('a')) return; const r=e.target.closest('[data-id]'); if(r) openApp(r.dataset.id); });
 document.getElementById('addMode').addEventListener('click',e=>{ const b=e.target.closest('[data-m]'); if(!b) return; ad.mode=b.dataset.m; try{ localStorage.setItem(STORE_KEY+'.addMode',ad.mode); }catch(x){} renderAdd(); });
 document.getElementById('addBans').addEventListener('click',e=>{ const b=e.target.closest('[data-b]'); if(!b) return; ad.ban=b.dataset.b; document.getElementById('addBan').value=ad.ban; renderAdd(); });
 document.getElementById('addBanList').addEventListener('click',e=>{ if(e.target.closest('a')) return; const r=e.target.closest('[data-id]'); if(r) openApp(r.dataset.id); });
 function renderAdd(){
-  const byBan = ad.mode==='ban';
+  const byBan = ad.mode==='ban', byTm = ad.mode==='time';
   document.querySelectorAll('#addMode button').forEach(b=>b.setAttribute('aria-pressed', b.dataset.m===ad.mode));
   document.getElementById('addBans').hidden = document.getElementById('addBanList').hidden = !byBan;
-  document.getElementById('addTable').parentElement.hidden = byBan;
+  document.getElementById('addDays').hidden = document.getElementById('addDayList').hidden = !byTm;
+  document.getElementById('addTable').parentElement.hidden = byBan || byTm;
   document.getElementById('addBan').closest('label').style.display = byBan ? 'none' : '';
   if(byBan) return renderAddBan();
+  if(byTm) return renderAddTime();
   const g = new Map(), q = ad.q.trim(), multi = !document.getElementById('addBan').closest('label').hidden;
   APPS.forEach(a=>{
     if(ad.stu && a.sk!==ad.stu) return;
